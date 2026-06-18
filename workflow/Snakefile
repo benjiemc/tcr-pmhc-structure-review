@@ -1,0 +1,67 @@
+default_config = {
+    'log_level': 'info',
+}
+
+config = {**default_config, **config}
+
+rule lint:
+    shell:
+        """
+        ruff check
+        ruff format --check
+        """
+
+rule download_stcrdab:
+    output: directory("data/raw/stcrdab")
+    resources:
+        runtime="20m",
+        mem="500MB",
+        tasks=1
+    shell: "python -m tcr_pmhc_structure_review.apps.download_stcrdab --log-level {config[log_level]} {output}"
+
+rule extract_stcrdab_cdrs_and_peptides:
+    input: "data/raw/stcrdab"
+    output: "data/interim/stcrdab_cdrs_and_peptides.csv"
+    resources:
+        runtime="20m",
+        mem="500MB",
+        tasks=1
+    script: "scripts/extract_stcrdab_cdrs_and_peptides.py"
+
+rule process_vdjdb:
+    input: "data/external/VDJdb_2026-06-11.tsv"
+    output: "data/processed/vdjdb.csv"
+    resources:
+        runtime="5h",
+        mem="10GB",
+        tasks=1
+    script: "scripts/process_vdjdb.py"
+
+rule run_data_visualisation_notebook:
+    input:
+        "data/raw/stcrdab/db_summary.dat",
+        "data/external/VDJdb_2026-06-11.tsv",
+        "data/interim/stcrdab_cdrs_and_peptides.csv",
+        "data/processed/vdjdb.csv"
+    output:
+        "../report/figures/structures-per-year.svg",
+        "../report/figures/structures-resolution.svg",
+        "../report/figures/structures-bound-antigen.svg",
+        "../report/figures/structures-docking-angle.svg",
+        "../report/figures/structures-mhc-type.svg",
+        "../report/figures/structures-antigen-type.svg",
+        "../report/figures/structures-cdr-lengths.svg",
+        "../report/figures/structures-cdr-lengths-expanded.svg",
+        "../report/figures/structures-antigen-origin.svg"
+    resources:
+        runtime="5m",
+        mem="1GB",
+        tasks=1
+    shell:
+        """
+        jupyter nbconvert \
+            --to notebook \
+            --execute \
+            --inplace \
+            notebooks/data_visualisation.ipynb
+        """
